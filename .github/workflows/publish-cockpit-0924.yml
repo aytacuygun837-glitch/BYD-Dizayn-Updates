@@ -1,0 +1,50 @@
+name: Publish Cockpit 0.9.24 OTA manifest
+on:
+  push:
+    branches: [otovia-ota-0924-hazirlik]
+    paths: ['.github/workflows/publish-cockpit-0924.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate candidate and keep rollback copy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO='aytacuygun837-glitch/BYD-Dizayn-Updates'
+          BASE="https://github.com/$REPO/releases/download/cockpit-team-stable"
+          curl -fL --retry 3 "$BASE/cockpit-team.json" -o /tmp/previous.json
+          echo '32171d0311bf4dfd106f8e9df9bcac7749accc6ba9e18805148a99014fd4652b  /tmp/previous.json' | sha256sum -c -
+          curl -fL --retry 3 "$BASE/cockpit-team-v0.9.24-candidate.json" -o /tmp/candidate.json
+          echo '5e312577b2dcfceaf0664f1d4a4f33ca1da2783ecb1a45a04c07173cd89aa287  /tmp/candidate.json' | sha256sum -c -
+          curl -fL --retry 3 "$BASE/OTOVIA-Cockpit-v0.9.24.apk" -o /tmp/candidate.apk
+          echo 'e32c0d9f61ae15c58744d9bb978ea3c621f94ae693fd20ae460ca9c1d609a07a  /tmp/candidate.apk' | sha256sum -c -
+          python3 - <<'PY'
+          import json, hashlib
+          with open('/tmp/candidate.json',encoding='utf-8') as f: d=json.load(f)
+          assert d['packageName']=='com.merzel.sealcockpit.takim'
+          assert d['versionCode']==64 and d['versionName']=='0.9.24-TAKIM' and d['minSdk']==26
+          assert d['apkUrl'].startswith('https://') and d['sha256']==hashlib.sha256(open('/tmp/candidate.apk','rb').read()).hexdigest()
+          PY
+          cp /tmp/previous.json /tmp/cockpit-team-previous-20261130.json
+          gh release upload cockpit-team-stable /tmp/cockpit-team-previous-20261130.json --repo "$REPO"
+      - name: Switch live OTA manifest with rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          REPO='aytacuygun837-glitch/BYD-Dizayn-Updates'
+          BASE="https://github.com/$REPO/releases/download/cockpit-team-stable"
+          rollback() {
+            cp /tmp/previous.json /tmp/cockpit-team.json
+            gh release upload cockpit-team-stable /tmp/cockpit-team.json --repo "$REPO" --clobber || true
+          }
+          trap rollback ERR
+          cp /tmp/candidate.json /tmp/cockpit-team.json
+          gh release upload cockpit-team-stable /tmp/cockpit-team.json --repo "$REPO" --clobber
+          curl -fL --retry 5 -H 'Cache-Control: no-cache' "$BASE/cockpit-team.json" -o /tmp/check.json
+          echo '5e312577b2dcfceaf0664f1d4a4f33ca1da2783ecb1a45a04c07173cd89aa287  /tmp/check.json' | sha256sum -c -
+          trap - ERR
