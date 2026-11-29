@@ -30,7 +30,8 @@ jobs:
           assert d['apkUrl'].startswith('https://') and d['sha256']==hashlib.sha256(open('/tmp/candidate.apk','rb').read()).hexdigest()
           PY
           cp /tmp/previous.json /tmp/cockpit-team-previous-20261130.json
-          gh release upload cockpit-team-stable /tmp/cockpit-team-previous-20261130.json --repo "$REPO"
+          curl -fL --retry 3 "$BASE/cockpit-team-previous-20261130.json?verify=backup" -o /tmp/backup.json
+          cmp /tmp/previous.json /tmp/backup.json
       - name: Switch live OTA manifest with rollback
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,6 +46,6 @@ jobs:
           trap rollback ERR
           cp /tmp/candidate.json /tmp/cockpit-team.json
           gh release upload cockpit-team-stable /tmp/cockpit-team.json --repo "$REPO" --clobber
-          curl -fL --retry 5 -H 'Cache-Control: no-cache' "$BASE/cockpit-team.json" -o /tmp/check.json
+          curl -fL --retry 5 "$BASE/cockpit-team.json?verify=${GITHUB_RUN_ID}" -o /tmp/check.json
           echo '5e312577b2dcfceaf0664f1d4a4f33ca1da2783ecb1a45a04c07173cd89aa287  /tmp/check.json' | sha256sum -c -
           trap - ERR
