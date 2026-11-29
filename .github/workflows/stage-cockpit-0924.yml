@@ -1,0 +1,53 @@
+name: Stage Cockpit 0.9.24 OTA candidate
+on:
+  push:
+    branches: [otovia-ota-0924-hazirlik]
+    paths: ['.github/workflows/stage-cockpit-0924.yml']
+permissions:
+  contents: write
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct and verify signed APK
+        run: |
+          set -euo pipefail
+          cat ota-stage-0924/chunk-* | base64 -d > /tmp/OTOVIA-Cockpit-v0.9.24.apk
+          echo 'e32c0d9f61ae15c58744d9bb978ea3c621f94ae693fd20ae460ca9c1d609a07a  /tmp/OTOVIA-Cockpit-v0.9.24.apk' | sha256sum -c -
+          BT="$ANDROID_HOME/build-tools/36.0.0"
+          "$BT/apksigner" verify --print-certs /tmp/OTOVIA-Cockpit-v0.9.24.apk | grep -F '141eae7552861aa6e82756e055f84c47917945d563e05231db370aa38fb3ecc6'
+          BADGING=$("$BT/aapt" dump badging /tmp/OTOVIA-Cockpit-v0.9.24.apk)
+          [[ "$BADGING" == *"name='com.merzel.sealcockpit.takim'"* && "$BADGING" == *"versionCode='64'"* && "$BADGING" == *"versionName='0.9.24-TAKIM'"* ]]
+      - name: Prepare candidate manifest
+        run: |
+          python3 - <<'PY'
+          import json
+          data = {
+            'packageName': 'com.merzel.sealcockpit.takim',
+            'versionCode': 64,
+            'versionName': '0.9.24-TAKIM',
+            'minSdk': 26,
+            'apkUrl': 'https://github.com/aytacuygun837-glitch/BYD-Dizayn-Updates/releases/download/cockpit-team-stable/OTOVIA-Cockpit-v0.9.24.apk',
+            'sha256': 'e32c0d9f61ae15c58744d9bb978ea3c621f94ae693fd20ae460ca9c1d609a07a',
+            'notes': '0.9.24: Deneysel motor gücü ile geri kazanımı içeren yolculuk hesabı, tam ekran dönüş iyileştirmesi ve adaptif hız teşhis bilgileri. Araçta doğrulama önerilir.'
+          }
+          with open('/tmp/cockpit-team-v0.9.24-candidate.json','w',encoding='utf-8') as f: json.dump(data,f,ensure_ascii=False,indent=2)
+          PY
+      - name: Upload versioned APK and candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload cockpit-team-stable /tmp/OTOVIA-Cockpit-v0.9.24.apk /tmp/cockpit-team-v0.9.24-candidate.json --repo aytacuygun837-glitch/BYD-Dizayn-Updates
+      - name: Verify public HTTPS downloads
+        run: |
+          set -euo pipefail
+          BASE='https://github.com/aytacuygun837-glitch/BYD-Dizayn-Updates/releases/download/cockpit-team-stable'
+          curl -fL --retry 3 "$BASE/OTOVIA-Cockpit-v0.9.24.apk" -o /tmp/downloaded.apk
+          echo 'e32c0d9f61ae15c58744d9bb978ea3c621f94ae693fd20ae460ca9c1d609a07a  /tmp/downloaded.apk' | sha256sum -c -
+          curl -fL --retry 3 "$BASE/cockpit-team-v0.9.24-candidate.json" -o /tmp/downloaded.json
+          python3 - <<'PY'
+          import json
+          with open('/tmp/cockpit-team-v0.9.24-candidate.json') as a, open('/tmp/downloaded.json') as b: assert json.load(a)==json.load(b)
+          PY
