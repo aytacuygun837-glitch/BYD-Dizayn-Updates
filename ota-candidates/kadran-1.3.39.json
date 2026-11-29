@@ -1,0 +1,9 @@
+{
+  "packageName": "com.merzel.sealcluster",
+  "versionCode": 1041,
+  "versionName": "1.3.39",
+  "minSdk": 25,
+  "apkUrl": "https://github.com/aytacuygun837-glitch/BYD-Dizayn-Updates/releases/download/kadran-stable/OTOVIA-Kadran-v1.3.39.apk",
+  "sha256": "0c6dbc937a524e2d0e681cd86a86e32ea9b35289be62abd20a3c25fbcac048e3",
+  "notes": "Yedi özel kadran teması, menü ve yansıtma geliştirmeleri, navigasyon ve şarjlı rota denemeleri. Araç testi gereklidir."
+}
