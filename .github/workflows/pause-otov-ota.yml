@@ -1,0 +1,23 @@
+name: Pause OTOVIA OTA feeds
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/pause-otov-ota.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pause:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove active OTA manifests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for pair in 'cockpit-team-stable cockpit-team.json' 'kadran-stable kadran.json'; do
+            read -r tag asset <<< "$pair"
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$asset"; then
+              gh release delete-asset "$tag" "$asset" --repo "$GITHUB_REPOSITORY" --yes
+            fi
+          done
