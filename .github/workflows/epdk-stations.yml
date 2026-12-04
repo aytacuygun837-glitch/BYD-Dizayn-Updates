@@ -1,0 +1,47 @@
+name: Refresh EPDK station data
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/epdk-stations.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: epdk-stations-update
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch and validate official EPDK stations
+        run: |
+          set -euo pipefail
+          python3 scripts/epdk_station_snapshot.py --out "$RUNNER_TEMP/epdk-stations.json"
+          git switch epdk-istasyon-veri
+          python3 - <<'PY'
+          import gzip, json, os
+          with open(os.path.join(os.environ['RUNNER_TEMP'], 'epdk-stations.json'), encoding='utf-8') as f:
+              new = json.load(f)
+          old_path = 'epdk/stations.json.gz'
+          if os.path.exists(old_path):
+              with gzip.open(old_path, 'rt', encoding='utf-8') as f: old = json.load(f)
+              if new['count'] < old['count'] * 0.7:
+                  raise SystemExit('EPDK station count dropped unexpectedly; preserving previous snapshot')
+          print('Publishing validated stations:', new['count'])
+          PY
+          mkdir -p epdk
+          gzip -n -c "$RUNNER_TEMP/epdk-stations.json" > epdk/stations.json.gz
+      - name: Publish data snapshot
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add epdk/stations.json.gz
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Refresh EPDK station snapshot'
+          git push origin epdk-istasyon-veri
